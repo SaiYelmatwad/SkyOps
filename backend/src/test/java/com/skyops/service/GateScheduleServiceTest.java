@@ -13,6 +13,7 @@ import com.skyops.domain.GateStatus;
 import com.skyops.repo.GateAssignmentRepository;
 import com.skyops.repo.GateRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.lang.reflect.Constructor;
 import java.time.Instant;
 import java.util.List;
 import java.util.Set;
@@ -22,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
 class GateScheduleServiceTest {
@@ -45,12 +47,18 @@ class GateScheduleServiceTest {
     }
 
     private static Gate gate(long id, String code, GateStatus status) {
-        Gate g = new Gate();
-        g.id = id;
-        g.code = code;
-        g.terminal = "A";
-        g.status = status;
-        return g;
+        try {
+            Constructor<Gate> ctor = Gate.class.getDeclaredConstructor();
+            ctor.setAccessible(true);
+            Gate g = ctor.newInstance();
+            ReflectionTestUtils.setField(g, "id", id);
+            ReflectionTestUtils.setField(g, "code", code);
+            ReflectionTestUtils.setField(g, "terminal", "A");
+            ReflectionTestUtils.setField(g, "status", status);
+            return g;
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("Failed to instantiate Gate for test", e);
+        }
     }
 
     @Test
