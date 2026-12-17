@@ -14,9 +14,12 @@ jobs:
         run: mvn -B verify
         working-directory: backend
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: jacoco-report
-          path: backend/target/site/jacoco
+          name: backend-reports
+          path: |
+            backend/target/site/jacoco
+            backend/target/surefire-reports
 
   frontend:
     runs-on: ubuntu-latest

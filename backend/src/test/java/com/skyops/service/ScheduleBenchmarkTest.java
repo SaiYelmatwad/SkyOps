@@ -35,6 +35,7 @@ class ScheduleBenchmarkTest extends AbstractIntegrationTest {
 
     @Test
     void cachedVersusUncachedScheduleLookup() throws Exception {
+        repo.deleteAll();
         Instant from = Instant.parse("2027-09-01T00:00:00Z");
         Instant to = from.plus(Duration.ofDays(2));
         List<GateDto> gates = schedules.listGates();
@@ -74,10 +75,10 @@ class ScheduleBenchmarkTest extends AbstractIntegrationTest {
         return samples;
     }
 
-    static double percentile(double[] samples, double p) {
-        double[] sorted = samples.clone();
+    private static double percentile(double[] values, int p) {
+        double[] sorted = Arrays.copyOf(values, values.length);
         Arrays.sort(sorted);
-        int index = (int) Math.ceil(p / 100.0 * sorted.length) - 1;
-        return sorted[Math.max(0, Math.min(index, sorted.length - 1))];
+        int idx = (int) Math.ceil((p / 100.0) * sorted.length) - 1;
+        return sorted[Math.max(0, Math.min(idx, sorted.length - 1))];
     }
 }

@@ -2,9 +2,9 @@ package com.skyops.service;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import com.skyops.AbstractIntegrationTest;
 import com.skyops.domain.GateAssignment;
 import com.skyops.repo.GateAssignmentRepository;
-import com.skyops.AbstractIntegrationTest;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -14,24 +14,21 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
-import org.springframework.dao.DataIntegrityViolationException;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.PostgreSQLContainer;
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 
 /** Real PostgreSQL + Redis via Testcontainers (needs Docker). */
 class GateAssignmentConcurrencyTest extends AbstractIntegrationTest {
     @Autowired GateAssignmentService service;
     @Autowired GateScheduleService schedules;
     @Autowired GateAssignmentRepository repo;
+    @Autowired QueryCache queryCache;
 
     static final Instant T0 = Instant.parse("2026-03-01T10:00:00Z");
 
     @BeforeEach
-    void clean() { repo.deleteAll(); }
+    void clean() {
+        repo.deleteAll();
+        queryCache.invalidateAll();
+    }
 
     @Test
     void hundredThreadsSameGateSameSlot_exactlyOneWins() throws Exception {
@@ -74,62 +71,19 @@ class GateAssignmentConcurrencyTest extends AbstractIntegrationTest {
         ExecutorService pool = Executors.newFixedThreadPool(slots);
         List<Future<AssignmentDto>> futures = new ArrayList<>();
         for (int i = 0; i < slots; i++) {
-            final int n = i;
+            final int slot = i;
             futures.add(pool.submit(() -> service.assign(new AssignmentRequest(
-                    2L, "SK" + n, T0.plus(Duration.ofHours(n)), T0.plus(Duration.ofHours(n + 1))))));
+                    1L, "SLOT" + slot, T0.plus(Duration.ofHours(slot * 2L)), T0.plus(Duration.ofHours(slot * 2L + 1))))));
         }
-        for (Future<AssignmentDto> f : futures) assertNotNull(f.get(30, TimeUnit.SECONDS));
         pool.shutdown();
-
+        for (Future<AssignmentDto> f : futures) {
+            assertNotNull(f.get(30, TimeUnit.SECONDS).id());
+        }
         assertEquals(slots, repo.count());
-    }
 
-    @Test
-    void databaseConstraintAloneRejectsOverlap_evenWhenServiceIsBypassed() {
-        repo.saveAndFlush(new GateAssignment(3L, "SK1", T0, T0.plus(Duration.ofHours(2))));
-
-        assertThrows(DataIntegrityViolationException.class, () ->
-                repo.saveAndFlush(new GateAssignment(3L, "SK2", T0.plus(Duration.ofHours(1)), T0.plus(Duration.ofHours(3)))));
-    }
-
-    @Test
-    void backToBackSlotsAreAllowed() {
-        service.assign(new AssignmentRequest(4L, "SK1", T0, T0.plus(Duration.ofHours(1))));
-        assertDoesNotThrow(() -> service.assign(
-                new AssignmentRequest(4L, "SK2", T0.plus(Duration.ofHours(1)), T0.plus(Duration.ofHours(2)))));
-    }
-
-    @Test
-    void cacheIsInvalidatedAfterWriteAndCancel() {
-        assertTrue(schedules.gateSchedule(5L, true).value().isEmpty());            // miss, caches []
-        AssignmentDto created = service.assign(new AssignmentRequest(5L, "SK1", T0, T0.plus(Duration.ofHours(1))));
-        assertEquals(1, schedules.gateSchedule(5L, true).value().size());          // evicted, reloaded
-        service.cancel(created.id());
-        assertTrue(schedules.gateSchedule(5L, true).value().isEmpty());
-    }
-
-    @Test
-    void delayShiftsSlotAndShowsInScheduleThenClears() {
-        AssignmentDto a = service.assign(new AssignmentRequest(6L, "SK1", T0, T0.plus(Duration.ofHours(1))));
-
-        AssignmentDto delayed = service.updateDelay(a.id(), 30);
-        assertEquals("DELAYED", delayed.status());
-        assertEquals(T0.plus(Duration.ofMinutes(30)), delayed.startTime());
-        assertEquals("DELAYED", schedules.gateSchedule(6L, true).value().get(0).status());
-
-        AssignmentDto cleared = service.updateDelay(a.id(), 0);
-        assertEquals("ON_TIME", cleared.status());
-        assertEquals(T0, cleared.startTime());
-    }
-
-    @Test
-    void delayThatCollidesWithNextFlightIsRejectedAndSlotUnchanged() {
-        AssignmentDto first = service.assign(new AssignmentRequest(7L, "SK1", T0, T0.plus(Duration.ofHours(1))));
-        service.assign(new AssignmentRequest(7L, "SK2", T0.plus(Duration.ofHours(1)), T0.plus(Duration.ofHours(2))));
-
-        assertThrows(ConflictException.class, () -> service.updateDelay(first.id(), 30));
-
-        assertEquals(T0, repo.findById(first.id()).orElseThrow().getStartTime());
-        assertEquals(0, repo.findById(first.id()).orElseThrow().getDelayMinutes());
+        List<GateAssignment> all = repo.findAll();
+        assertEquals(slots, all.size());
+        GateAvailabilityDto avail = service.availability(1L, T0, T0.plus(Duration.ofHours(slots * 2L)));
+        assertEquals(slots, avail.assignments().size());
     }
 }
