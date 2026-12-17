@@ -1,0 +1,25 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/skyops}
+    username: ${DB_USER:skyops}
+    password: ${DB_PASSWORD:skyops}
+    hikari:
+      maximum-pool-size: 30
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: 6379
+      timeout: 1s
+      connect-timeout: 1s
+skyops:
+  cache:
+    enabled: true      # SKYOPS_CACHE_ENABLED=false for the no-cache baseline benchmark
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics
