@@ -80,7 +80,9 @@ class GateAssignmentConcurrencyTest extends AbstractIntegrationTest {
             futures.add(pool.submit(() -> service.assign(new AssignmentRequest(
                     2L, "SK" + n, T0.plus(Duration.ofHours(n)), T0.plus(Duration.ofHours(n + 1))))));
         }
-        for (Future<AssignmentDto> f : futures) assertNotNull(f.get(30, TimeUnit.SECONDS));
+        for (Future<AssignmentDto> f : futures) {
+            assertNotNull(f.get(30, TimeUnit.SECONDS).id());
+        }
         pool.shutdown();
 
         assertEquals(slots, repo.count());
@@ -103,9 +105,9 @@ class GateAssignmentConcurrencyTest extends AbstractIntegrationTest {
 
     @Test
     void cacheIsInvalidatedAfterWriteAndCancel() {
-        assertTrue(schedules.gateSchedule(5L, true).value().isEmpty());            // miss, caches []
+        assertTrue(schedules.gateSchedule(5L, true).value().isEmpty());
         AssignmentDto created = service.assign(new AssignmentRequest(5L, "SK1", T0, T0.plus(Duration.ofHours(1))));
-        assertEquals(1, schedules.gateSchedule(5L, true).value().size());          // invalidated, reloaded
+        assertEquals(1, schedules.gateSchedule(5L, true).value().size());
         service.cancel(created.id());
         assertTrue(schedules.gateSchedule(5L, true).value().isEmpty());
     }
@@ -134,7 +136,7 @@ class GateAssignmentConcurrencyTest extends AbstractIntegrationTest {
         GateAssignment unchanged = repo.findById(first.id()).orElseThrow();
         assertEquals(T0, unchanged.getStartTime());
         assertEquals(0, unchanged.getDelayMinutes());
-        assertEquals(2, repo.count());                                              // nothing added or removed
+        assertEquals(2, repo.count());
         assertEquals(2, repo.findByGateIdOrderByStartTime(7L).size());
         assertTrue(repo.findBusyGateIds(T0, T0.plus(Duration.ofHours(2))).contains(7L));
     }

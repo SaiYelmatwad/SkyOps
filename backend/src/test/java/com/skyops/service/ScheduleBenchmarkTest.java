@@ -22,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /**
  * Benchmark logger: P50/P99 of the flight schedule lookup, Redis-cached vs straight from PostgreSQL.
  * Results are logged and written to target/benchmark-latency.txt. It asserts nothing about which is
- * faster: the numbers depend on the machine, so report what you measure.
+ * faster: the numbers depend on your machine, so report what you measure.
  */
 class ScheduleBenchmarkTest extends AbstractIntegrationTest {
     private static final Logger log = LoggerFactory.getLogger(ScheduleBenchmarkTest.class);
@@ -46,7 +46,7 @@ class ScheduleBenchmarkTest extends AbstractIntegrationTest {
                         from.plus(Duration.ofHours(slot)), from.plus(Duration.ofHours(slot + 1))));
             }
         }
-        repo.saveAll(rows); // 300 allocations across 10 gates
+        repo.saveAll(rows);
         queryCache.invalidateAll();
 
         double[] cached = measure(() -> schedules.flightSchedule(from, to, true));
