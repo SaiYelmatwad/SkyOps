@@ -22,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 /**
  * Benchmark logger: P50/P99 of the flight schedule lookup, Redis-cached vs straight from PostgreSQL.
  * Results are logged and written to target/benchmark-latency.txt. It asserts nothing about which is
- * faster: the numbers depend on your machine, so report what you measure.
+ * faster: the numbers depend on the machine, so report what you measure.
  */
 class ScheduleBenchmarkTest extends AbstractIntegrationTest {
     private static final Logger log = LoggerFactory.getLogger(ScheduleBenchmarkTest.class);
@@ -59,6 +59,7 @@ class ScheduleBenchmarkTest extends AbstractIntegrationTest {
                 SAMPLES, percentile(cached, 50), percentile(cached, 99),
                 percentile(uncached, 50), percentile(uncached, 99));
         log.info("\n{}", report);
+        Files.createDirectories(Path.of("target"));
         Files.writeString(Path.of("target", "benchmark-latency.txt"), report);
 
         assertTrue(percentile(cached, 99) > 0 && percentile(uncached, 99) > 0);
@@ -75,10 +76,10 @@ class ScheduleBenchmarkTest extends AbstractIntegrationTest {
         return samples;
     }
 
-    private static double percentile(double[] values, int p) {
-        double[] sorted = Arrays.copyOf(values, values.length);
+    static double percentile(double[] samples, double p) {
+        double[] sorted = samples.clone();
         Arrays.sort(sorted);
-        int idx = (int) Math.ceil((p / 100.0) * sorted.length) - 1;
-        return sorted[Math.max(0, Math.min(idx, sorted.length - 1))];
+        int index = (int) Math.ceil(p / 100.0 * sorted.length) - 1;
+        return sorted[Math.max(0, Math.min(index, sorted.length - 1))];
     }
 }

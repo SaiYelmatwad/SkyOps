@@ -6,7 +6,11 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
 
-/** One PostgreSQL and one Redis for the whole test JVM, so the cached Spring context never points at stopped containers. */
+/**
+ * One PostgreSQL and one Redis for the whole test JVM. They are started once and never stopped by
+ * JUnit (Testcontainers' Ryuk removes them when the JVM exits), so the cached Spring context never
+ * points at stopped containers.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 public abstract class AbstractIntegrationTest {
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine");
